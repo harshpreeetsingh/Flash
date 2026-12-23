@@ -26,6 +26,26 @@ fn cosine(a: &[f64], b: &[f64]) -> Result<f64> {
     ensure!(norm > 0., "empty vector");
     Ok(dot(a, b) / norm)
 }
+fn read_note(path: &std::path::Path) -> Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(s) if s.trim().is_empty() => Ok(None),
+        Ok(s) => Ok(Some(s)),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::InvalidData | std::io::ErrorKind::NotFound
+            ) =>
+        {
+            eprintln!("Skipping {path:?}: {e}");
+            Ok(None)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+fn current_note(path: &str) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+        && fs::canonicalize(path).is_ok_and(|resolved| resolved == std::path::Path::new(path))
+}
 fn run(a: &[String]) -> Result<()> {
     ensure!(a.len() == 2, "see --help");
     let file = ".flash.json";
@@ -47,10 +67,7 @@ fn run(a: &[String]) -> Result<()> {
                 {
                     continue;
                 }
-                let s = fs::read_to_string(p)?;
-                if s.trim().is_empty() {
-                    continue;
-                }
+                let Some(s) = read_note(p)? else { continue };
                 rows.push((
                     p.canonicalize()?,
                     embed(&s.chars().take(800).collect::<String>())?,
@@ -68,7 +85,9 @@ fn run(a: &[String]) -> Result<()> {
             let query = embed(&a[1])?;
             let mut hits = Vec::new();
             for (p, v) in rows {
-                hits.push((cosine(&query, &v)?, p))
+                if current_note(&p) {
+                    hits.push((cosine(&query, &v)?, p))
+                }
             }
             hits.sort_by(|a, b| b.0.total_cmp(&a.0));
             for (score, p) in hits.iter().take(8) {
@@ -84,4 +103,22 @@ fn ranking() {
     assert_eq!(cosine(&[1., 0.], &[0., 1.]).unwrap(), 0.);
     assert!(cosine(&[0.], &[1.]).is_err());
     assert!(cosine(&[1.], &[]).is_err())
+}
+
+#[test]
+fn skip_unreadable_encoding_and_stale_paths() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().canonicalize()?.join("note.txt");
+    let name = path.to_str().unwrap();
+    fs::write(&path, [255, 254])?;
+    assert!(read_note(&path)?.is_none());
+    fs::write(&path, "valid text")?;
+    assert_eq!(read_note(&path)?.as_deref(), Some("valid text"));
+    assert!(current_note(name));
+    fs::remove_file(&path)?;
+    assert!(!current_note(name));
+    assert!(read_note(&path)?.is_none());
+    fs::create_dir(&path)?;
+    assert!(!current_note(name));
+    Ok(())
 }
