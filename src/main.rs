@@ -15,7 +15,9 @@ fn embed(s: &str) -> Result<Vec<f64>> {
         .timeout(Duration::from_secs(60))
         .send_json(json!({"model":"all-minilm","input":s}))?
         .into_json()?;
-    Ok(serde_json::from_value(v["embeddings"][0].clone())?)
+    let vec: Vec<f64> = serde_json::from_value(v["embeddings"][0].clone())?;
+    cosine(&vec, &vec)?;
+    Ok(vec)
 }
 fn cosine(a: &[f64], b: &[f64]) -> Result<f64> {
     ensure!(a.len() == b.len(), "rebuild the index");
@@ -31,7 +33,7 @@ fn run(a: &[String]) -> Result<()> {
         "index" => {
             let mut rows = Vec::new();
             ensure!(
-                !fs::symlink_metadata(&a[1])?.is_symlink(),
+                fs::symlink_metadata(&a[1])?.is_dir(),
                 "choose a real directory"
             );
             for e in walkdir::WalkDir::new(&a[1]).into_iter().filter_entry(|e| {
@@ -54,6 +56,7 @@ fn run(a: &[String]) -> Result<()> {
                     embed(&s.chars().take(800).collect::<String>())?,
                 ));
             }
+            ensure!(!rows.is_empty(), "no notes, preserving previous index");
             let mut tmp = tempfile::NamedTempFile::new_in(".")?;
             serde_json::to_writer(&mut tmp, &rows)?;
             tmp.persist(file)?;
@@ -61,6 +64,7 @@ fn run(a: &[String]) -> Result<()> {
         }
         "find" => {
             let rows: Vec<(String, Vec<f64>)> = serde_json::from_slice(&fs::read(file)?)?;
+            ensure!(!a[1].trim().is_empty(), "empty search");
             let query = embed(&a[1])?;
             let mut hits = Vec::new();
             for (p, v) in rows {
