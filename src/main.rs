@@ -26,6 +26,9 @@ fn cosine(a: &[f64], b: &[f64]) -> Result<f64> {
     ensure!(norm > 0., "empty vector");
     Ok(dot(a, b) / norm)
 }
+fn excerpt(s: &str) -> String {
+    s.trim_start().chars().take(800).collect()
+}
 fn read_note(path: &std::path::Path) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(s) if s.trim().is_empty() => Ok(None),
@@ -68,10 +71,7 @@ fn run(a: &[String]) -> Result<()> {
                     continue;
                 }
                 let Some(s) = read_note(p)? else { continue };
-                rows.push((
-                    p.canonicalize()?,
-                    embed(&s.chars().take(800).collect::<String>())?,
-                ));
+                rows.push((p.canonicalize()?, embed(&excerpt(&s))?));
             }
             ensure!(!rows.is_empty(), "no notes, preserving previous index");
             let mut tmp = tempfile::NamedTempFile::new_in(".")?;
@@ -121,4 +121,14 @@ fn skip_unreadable_encoding_and_stale_paths() -> Result<()> {
     fs::create_dir(&path)?;
     assert!(!current_note(name));
     Ok(())
+}
+
+#[test]
+fn indentation_does_not_consume_the_embedding_budget() {
+    let content = "火".repeat(800);
+    assert_eq!(
+        excerpt(&format!("{}{}tail", "  \n".repeat(300), content)),
+        content
+    );
+    assert_eq!(excerpt("  two  words"), "two  words");
 }
