@@ -12,7 +12,7 @@ cargo run -- index ./notes
 cargo run -- find "railway tickets"
 ```
 
-Indexes the first 800 characters of each visible UTF-8 .txt or .md file up to 1 MiB. No symlink traversal. Choose a dedicated notes directory. Non-UTF-8 notes emit a warning and are skipped. Search omits deleted paths and symlink replacements. Rebuild after edits to refresh embeddings and remove old paths from disk. The local .flash.json contains paths and embeddings. Keep it private. Searches embed only the query via local Ollama.
+Indexes the first 800 characters after leading whitespace in each visible UTF-8 .txt or .md file up to 1 MiB. No symlink traversal. Choose a dedicated notes directory. Non-UTF-8 notes emit a warning and are skipped. Search omits deleted paths and symlink replacements. Rebuild after edits to refresh embeddings and remove old paths from disk. The local .flash.json contains paths and embeddings. Keep it private. Searches embed only the query via local Ollama.
 
 ## Development
 
